@@ -29,6 +29,10 @@ from polymarket.errors import UserInputError
 from polymarket.models.types import ClobAssetId, OrderSide
 from polymarket.types import EvmAddress, HexString
 
+# The exchange accepts market-order taker amounts with at most 4 decimals on every
+# tick size, while the rounding table allows 5 or 6 on the finer ticks.
+_MARKET_ORDER_MAX_AMOUNT_DECIMALS = 4
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class PrepareMarketOrderParams:
@@ -372,12 +376,13 @@ def _compute_market_order_amounts(
     tick_size: Decimal,
 ) -> tuple[int, int]:
     config = resolve_rounding_config(tick_size)
+    amount_decimals = min(config.amount, _MARKET_ORDER_MAX_AMOUNT_DECIMALS)
     raw_price = round_down(price, config.price)
     raw_maker = round_down(amount, config.size)
     raw_taker = raw_maker / raw_price if side == "BUY" else raw_maker * raw_price
-    if decimal_places(raw_taker) > config.amount:
-        raw_taker = round_up(raw_taker, config.amount + 4)
-        if decimal_places(raw_taker) > config.amount:
+    if decimal_places(raw_taker) > amount_decimals:
+        raw_taker = round_up(raw_taker, amount_decimals + 4)
+        if decimal_places(raw_taker) > amount_decimals:
             # Always round the taker amount down. For a BUY the exchange derives the
             # order price as maker / taker and only matches when it is at or above the
             # ask, so rounding shares up (fewer dollars per share) would place the
@@ -385,7 +390,7 @@ def _compute_market_order_amounts(
             # never be lifted. Rounding down keeps the price at or fractionally above
             # ``price``. Protected BUYs separately check that the final amounts cannot
             # reach a higher ask even if the market's tick becomes finer.
-            raw_taker = round_down(raw_taker, config.amount)
+            raw_taker = round_down(raw_taker, amount_decimals)
     return parse_amount(raw_maker), parse_amount(raw_taker)
 
 

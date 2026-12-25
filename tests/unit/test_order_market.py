@@ -382,7 +382,7 @@ def test_protected_market_buy_stays_safe_after_tick_refinement(
     assert maker <= Decimal(amount) * 10**6
     config = resolve_rounding_config(Decimal(tick_size))
     assert maker % 10 ** (6 - config.size) == 0
-    assert taker % 10 ** (6 - config.amount) == 0
+    assert taker % 100 == 0
     assert captured.count(f"/clob-markets/{_CONDITION_ID}") == 1
     assert "/book" not in captured
 
@@ -437,9 +437,9 @@ def test_market_buy_amounts_never_overspend_and_respect_exchange_precision(
     )
     assert Decimal(maker) <= Decimal(amount) * 10**6
     # Market BUY maker amounts must be multiples of the size tick (whole cents) and
-    # taker amounts multiples of the amount tick.
+    # taker amounts have at most 4 decimals on every tick.
     assert maker % 10 ** (6 - config.size) == 0
-    assert taker % 10 ** (6 - config.amount) == 0
+    assert taker % 100 == 0
 
 
 def test_market_buy_amounts_at_the_venue_minimum_keep_the_full_dollar() -> None:
@@ -457,6 +457,23 @@ def test_market_buy_amounts_exact_division_is_unchanged() -> None:
         amount=Decimal("1"), price=Decimal("0.10"), side="BUY", tick_size=Decimal("0.01")
     )
     assert (maker, taker) == (1_000_000, 10_000_000)
+
+
+@pytest.mark.parametrize("tick_size", ["0.005", "0.0025", "0.001", "0.0001"])
+def test_market_order_taker_amounts_have_at_most_four_decimals_on_fine_ticks(
+    tick_size: str,
+) -> None:
+    # The exchange rejects a market order whose taker amount has more than 4
+    # decimals, whatever the tick: 3 / 0.92 = 3.2608695... shares and
+    # 7.77 * 0.995 = 7.73115 USDC are rounded down to 4 decimals.
+    buy = _compute_market_order_amounts(
+        amount=Decimal("3"), price=Decimal("0.92"), side="BUY", tick_size=Decimal(tick_size)
+    )
+    sell = _compute_market_order_amounts(
+        amount=Decimal("7.77"), price=Decimal("0.995"), side="SELL", tick_size=Decimal(tick_size)
+    )
+    assert buy == (3_000_000, 3_260_800)
+    assert sell == (7_770_000, 7_731_100)
 
 
 def test_market_sell_amounts_are_exact() -> None:

@@ -189,7 +189,7 @@ def test_protected_buy_refreshes_unsafe_cached_tick(
                 order_type=order_type,
             )
             assert signed.maker_amount == 1_000_000
-            assert signed.taker_amount == 1_428_571
+            assert signed.taker_amount == 1_428_500
             assert signed.order_type == order_type
             assert signed.maker_amount * 10 >= signed.taker_amount * 7
             assert signed.maker_amount * 10_000 < signed.taker_amount * 7_001
@@ -257,7 +257,7 @@ def test_protected_buy_refresh_recalculates_max_spend_with_current_fees() -> Non
             )
             # The refreshed fee consumes $0.10 of the $1.10 budget at a $0.70 share price.
             assert signed.maker_amount == 1_000_000
-            assert signed.taker_amount == 1_428_571
+            assert signed.taker_amount == 1_428_500
             assert signed.maker_amount * 10_000 < signed.taker_amount * 7_001
         finally:
             await client.close()
